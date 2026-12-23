@@ -9,8 +9,8 @@ const width = proof ? 420 : 1080,
   height = (width * 4) / 3
 const fps = 30
 const times = proof
-  ? [0.7, 2.7, 3.8, 4.7, 6.8, 8.6, 10.6, 12.4, 13.9, 15.6, 16.9, 17.7]
-  : Array.from({ length: 18 * fps }, (_, i) => i / fps)
+  ? [10.25, 10.76, 11.43, 12.16, 12.65, 13.4, 14.05, 14.63, 15.25, 19.1, 19.7, 21.2]
+  : Array.from({ length: 21.8 * fps }, (_, i) => i / fps)
 const folder = proof ? 'proof.frames' : 'film.frames'
 await mkdir(folder, { recursive: true })
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } })

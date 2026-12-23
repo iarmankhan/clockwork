@@ -45,7 +45,6 @@ pub fn seat(t: f64) -> f64 { ease(t/0.55) }
 
 @export("cw_movie")
 pub fn shot(index: i32, t: f64) -> f64 {
-    if index == 5 { return roll(t) }
     ease((t-2.15-index.to_f64()*1.9)/1.05)
 }
 

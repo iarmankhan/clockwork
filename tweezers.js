@@ -10,9 +10,9 @@ const flex = 10,
   bow = 1.3
 // cw_radius is a pitch radius. The jaws close on the tooth crowns beyond it.
 const crown = 0.037,
-  hub = 0.142
+  hub = 0.132
 // Approach azimuths keep the jaws out of the wheels that are already meshed.
-const azimuth = [0.42, 0.21, 0.35, 0.35, 0.17]
+const azimuth = [0.42, 0.21, 0.35, 0.35, -0.47, 0.58, 1.15]
 
 function track(keys, y) {
   const i = keys.findIndex(([at]) => at >= y)
@@ -211,20 +211,25 @@ export function makeTweezers(parent) {
   return function pose(piece, index, radius, open = 0, lift = 0) {
     tool.visible = Boolean(piece?.visible) && lift < 6
     if (!tool.visible) return tool
-    const hands = index === 4,
+    const hands = index >= 4,
       turn = azimuth[index] ?? azimuth[0],
       rise = Math.max(0, lift)
     axis.set(Math.cos(turn), Math.sin(turn), 0)
     grip.set(-axis.y, axis.x, 0)
     // Clear the part vertically, then draw back along the line of the arms.
     const back = (rise * rise) / (rise + 0.4) / Math.tan(elevation)
-    tool.position.copy(piece.position).addScaledVector(axis, back)
+    tool.position.copy(piece.position)
+    if (hands) tool.position.add(piece.parent.position)
+    tool.position.addScaledVector(axis, back)
     tool.position.z += rise + (hands ? 0.036 : 0.031) * piece.scale.z
     axis.multiplyScalar(Math.cos(elevation)).setZ(Math.sin(elevation))
     span.crossVectors(grip, axis)
     tool.quaternion.setFromRotationMatrix(basis.makeBasis(grip, axis, span))
     tool.scale.copy(piece.scale)
-    setSpread((hands ? hub : radius + crown) + T.MathUtils.clamp(open, 0, 1) * (hands ? 0.09 : 0.14))
+    setSpread(
+      (hands ? hub - (index - 4) * 0.018 : radius + crown) +
+        T.MathUtils.clamp(open, 0, 1) * (hands ? 0.09 : 0.14),
+    )
     return tool
   }
 }

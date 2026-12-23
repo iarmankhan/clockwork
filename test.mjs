@@ -25,12 +25,12 @@ test('browser can assemble once, charge in three strokes and read the running wa
 })
 
 test('camera tracks are finite and each part seats on its sound cue', () => {
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 7; i++) {
     const cue = 3.2 + i * 1.9
     assert.ok(m.cw_movie(i, cue - 0.05) < 1)
     assert.equal(m.cw_movie(i, cue + 0.0001), 1)
   }
-  for (let f = 0; f < 540; f++) {
+  for (let f = 0; f < 654; f++) {
     for (let i = 0; i < 8; i++) assert.ok(Number.isFinite(m.cw_camera(i, f / 30)))
     assert.ok(m.cw_camera(2, f / 30) > 0)
   }

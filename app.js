@@ -187,8 +187,8 @@ function animate(t, movie) {
   let seconds = step === 6 ? t - started : 0,
     power = charge
   if (movie) {
-    seconds = t < 2.1 ? t + 2 : Math.max(0, t - 13.2)
-    power = M.cw_movie(5, t)
+    seconds = t < 2.1 ? t + 2 : Math.max(0, t - 17)
+    power = M.cw_roll(t)
     filmCamera(t)
   } else {
     rig.rotation.set(-0.112 + rotX, rotY, 0)
@@ -214,7 +214,7 @@ function animate(t, movie) {
   crown.rotation.x = power * 5.32
   model.winder.rotation.z = -power * 1.72
   model.band.visible = movie || inspect || (!mobile && !orbit)
-  model.glass.visible = movie ? t < 2.1 || t >= 13.2 : step === 6
+  model.glass.visible = movie ? t < 2.1 || t >= 17 : step === 6
   model.glass.material.uniforms.reveal.value = movie ? 1 : Math.min(1, seconds * 3)
   rotor(M.cw_angle(4, seconds), seconds)
   rig.updateMatrixWorld()
@@ -238,7 +238,7 @@ function animate(t, movie) {
       )
     }
     p.rotation.set(0, 0, i === 4 ? 0 : M.cw_angle(i, seconds))
-    if (inPlace || (movie && t < 2.1)) {
+    if (inPlace || (movie && (t < 2.1 || i === 4))) {
       p.position.copy(slots[i])
       p.scale.setScalar(1)
     } else if (movie) {
@@ -279,11 +279,22 @@ function animate(t, movie) {
     }
   }
   if (movie) {
-    const i = Math.floor((t - 2.1) / 1.9)
+    const i = Math.floor((t - 2.1 + 1e-8) / 1.9)
     const elapsed = t - 2.15 - i * 1.9
-    if (i >= 0 && i < 5)
-      tool(pieces[i], i, M.cw_radius(i), M.cw_transfer(4, elapsed), M.cw_transfer(5, elapsed))
-    else tool(null)
+    const pose = (k) => M.cw_transfer(k, elapsed)
+    // Each hand is pressed onto its own level of the concentric arbor.
+    pointers.forEach((hand, j) => {
+      hand.visible = t < 2.1 || i >= 4 + j
+      hand.position.set(0, 0, j * 0.06)
+      if (i === 4 + j) {
+        hand.position.add(V(2.35 * pose(0), 2.35 * pose(1), pose(2)))
+        hand.rotation.z += pose(3)
+      }
+    })
+    if (i >= 0 && i < 7) {
+      const part = i < 4 ? pieces[i] : pointers[i - 4]
+      tool(part, i, M.cw_radius(i), pose(4), pose(5))
+    } else tool(null)
   }
   if (!movie) moveSocket()
   keyLight(renderer, scene)
@@ -291,7 +302,7 @@ function animate(t, movie) {
     lens(
       scene,
       camera,
-      0.12 * rig.scale.x,
+      (t >= 9.7 && t < 15.33 ? 0.39 : 0.12) * rig.scale.x,
       clamp((rig.scale.x - 0.75) * 0.38, 0.05, 0.48),
       rig,
       seconds > 0 ? M.cw_angle(4, seconds + 0.006) - M.cw_angle(4, seconds - 0.006) : 0,

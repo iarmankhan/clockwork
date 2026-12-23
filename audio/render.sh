@@ -19,4 +19,4 @@ effect tick -12
 effect finish -8
 
 "$scratch/synth" film | ffmpeg "${pcm[@]}" -af 'highpass=f=24,alimiter=limit=0.84:level=0:attack=4:release=90:latency=1' \
-  -t 18 -c:a aac -b:a 224k -movflags +faststart -bitexact film.m4a
+  -t 21.8 -c:a aac -b:a 224k -movflags +faststart -bitexact film.m4a

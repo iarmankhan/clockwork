@@ -133,7 +133,7 @@ function housing(g) {
     ],
     bridge,
   )
-  screw(metal, 0.094, 2.11, 0.195)
+  screw(metal, 0.53, 2.06, 0.195)
   screw(metal, 1.67, 1.17, 0.195)
   jewel(metal, 0.39, 0.975, 0.195, 0.079)
   jewel(metal, 0.66, -1.894, 0.13)
@@ -151,26 +151,6 @@ function housing(g) {
   }
   batch(metal)
   chapter(g)
-  paint(
-    g,
-    1.58,
-    0.65,
-    0.201,
-    (c) => {
-      c.textAlign = 'center'
-      c.fillStyle = '#ffe1a3'
-      c.shadowColor = '#080c11'
-      c.shadowBlur = 6
-      c.shadowOffsetY = 3
-      c.font = '.244px "Instrument Serif"'
-      c.fillText('Clockwork', 0, -0.01)
-      c.font = '.093px "IBM Plex Mono"'
-      c.fillText('C A L.   0 1', 0, 0.151)
-    },
-    0.87,
-    1.445,
-    640,
-  ).rotation.z = -0.42
   paint(g, 5.1, 5.1, 0.138, (c) => {
     c.fillStyle = '#ded9be'
     c.font = '.09px "IBM Plex Mono"'
@@ -229,7 +209,12 @@ function wheel(g, r, i, wasm, spokes, material) {
   }
   disc(g, 0.136, 0.045, 0.089, material)
   wire(g, 0.125, 0.089, 0.009, bevel)
-  jewel(g, 0, 0, 0.086, 0.073)
+  if (i === 1) {
+    // Concentric hour pipe, minute pinion and seconds post.
+    disc(g, 0.093, 0.208, 0.254, bronze)
+    disc(g, 0.061, 0.365, 0.063, bevel)
+    disc(g, 0.031, 0.427, 0.064, steel)
+  } else jewel(g, 0, 0, 0.086, 0.073)
 }
 function barrel(g) {
   disc(g, 0.767, 0.01, 0.062, bronze)

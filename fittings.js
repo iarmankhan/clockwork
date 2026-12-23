@@ -94,16 +94,30 @@ export function fittings(w) {
   // are visible face-on, leaving the movement legible through the glass.
   const geometry = new T.SphereGeometry(3.045, 112, 28, 0, tau, 0, pi / 2)
   geometry.rotateX(pi / 2)
+  // Mask in crystal-local coordinates so the frosted lettering follows the dome.
+  const label = document.createElement('canvas')
+  label.width = 1024
+  label.height = 256
+  const ink = label.getContext('2d')
+  ink.font = '186px "Instrument Serif"'
+  ink.textAlign = 'center'
+  ink.lineWidth = 5
+  ink.strokeStyle = 'white'
+  ink.strokeText('plixy.tech', 512, 183)
+  ink.fillStyle = 'white'
+  ink.fillText('plixy.tech', 512, 183)
+  const etch = new T.CanvasTexture(label)
+  etch.anisotropy = 4
   const glass = mesh(
     w,
     geometry,
     new T.ShaderMaterial({
       transparent: true,
       depthWrite: false,
-      uniforms: { reveal: { value: 1 } },
-      vertexShader: `varying vec3 N,P;
-      void main(){N=normalMatrix*normal;P=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(P,1.);}`,
-      fragmentShader: `varying vec3 N,P; uniform float reveal;
+      uniforms: { etch: { value: etch }, reveal: { value: 1 } },
+      vertexShader: `varying vec3 N,P; varying vec2 mark;
+      void main(){mark=(position.xy-vec2(0.,1.66))/vec2(2.15,.5375)+.5;N=normalMatrix*normal;P=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(P,1.);}`,
+      fragmentShader: `varying vec3 N,P; varying vec2 mark; uniform float reveal; uniform sampler2D etch;
       void main(){
         vec3 n=normalize(N);
         vec3 v=normalize(vec3(P.xy*.082,-1.));
@@ -112,7 +126,13 @@ export function fittings(w) {
         float strip=smoothstep(.12,.22,d)*(1.-smoothstep(.42,.445,d));
         float fine=smoothstep(.455,.46,d)*(1.-smoothstep(.479,.49,d));
         float fres=pow(1.-max(0.,dot(n,-v)),2.);
-        gl_FragColor=vec4(.71,.836,.96,reveal*(.019+.075*strip+.11*fine+.42*fres));
+        float letters=texture2D(etch,mark).a;
+        vec2 spread=vec2(.005,.02);
+        float edge=max(max(texture2D(etch,mark+spread).a,texture2D(etch,mark-spread).a),
+                       max(texture2D(etch,mark+vec2(-spread.x,spread.y)).a,texture2D(etch,mark+vec2(spread.x,-spread.y)).a));
+        float reflection=.019+.075*strip+.11*fine+.42*fres;
+        vec3 tint=mix(vec3(.71,.836,.96),vec3(.02,.025,.03),edge);
+        gl_FragColor=vec4(mix(tint,vec3(1.,.944,.81),letters),reveal*max(reflection,max(.72*edge,letters*(.89+.11*strip))));
       }`,
     }),
     0,
