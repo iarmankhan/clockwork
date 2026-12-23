@@ -60,6 +60,7 @@ let step = 0,
   charge = 0,
   started = 0,
   drag = null,
+  returning = null,
   selected = false,
   orbit = false,
   inspect = false
@@ -253,7 +254,14 @@ function animate(t, movie) {
       // Land vertically only after the bore is centred over the post.
       const start = i < step ? landed[i].from : movingPart ? drag.at : home
       const from = start.clone().applyMatrix4(rig.matrixWorld.clone().invert())
-      const pickup = movingPart ? clamp((t - drag.since) / 0.14, 0, 1) : 0
+      let pickup = movingPart ? pickupAmount(drag, t) : 0
+      if (returning && i === step) {
+        const progress = M.cw_seat((t - returning.time) * 1.8)
+        from.lerp(returning.at.clone().applyMatrix4(rig.matrixWorld.clone().invert()), 1 - progress)
+        pickup = returning.pickup * (1 - progress)
+        if (progress === 1) returning = null
+        else moving = true
+      }
       if (movingPart && pickup < 1) moving = true
       const s = i < step ? landed[i].scale : mix(scales[i], 1, pickup)
       const approach = M.cw_seat((t - (landed[i]?.time ?? t)) * 1.55)
@@ -325,15 +333,24 @@ function reset() {
   selected = inspect = orbit = false
   rotX = rotY = 0
   drag = null
+  returning = null
   landed = []
   update()
 }
+function pickupAmount(d, t) {
+  return clamp((t - d.since) / 0.14, 0, 1)
+}
+function returnToTray(d) {
+  const time = performance.now() / 1000
+  returning = { at: d.at, pickup: pickupAmount(d, time), time }
+}
 function seat(at, scale) {
+  returning = null
   if (step >= 5) return
   const slot = model.slots[step]
   const next = M.cw_place(step, step, slot.x, slot.y)
   const from = at.clone()
-  if (step === 4 && scale !== 1) from.y += 0.36 * scale
+  if (step === 4 && at === homes[step]) from.y += 0.36 * scale
   landed.push({ from, scale, time: performance.now() / 1000 })
   step = next
   selected = false
@@ -375,6 +392,7 @@ function begin(e, kind) {
     moved: false,
   }
   if (kind === 'piece') {
+    returning = null
     fx('pick')
     selected = true
     update()
@@ -422,8 +440,10 @@ function interact() {
       const sx = (e.clientX - target.x) / unit,
         sy = (target.y - e.clientY) / unit
       const slot = model.slots[step]
-      if (M.cw_place(step, step, slot.x + sx, slot.y + sy) > step) seat(d.at, 1)
-      else {
+      if (M.cw_place(step, step, slot.x + sx, slot.y + sy) > step) {
+        seat(d.at, mix(scales[step], 1, pickupAmount(d, performance.now() / 1000)))
+      } else {
+        returnToTray(d)
         selected = false
         update()
         $('info').textContent = 'Almost. Line up the centre of the part with the glowing pivot.'
@@ -443,6 +463,7 @@ function interact() {
     draw()
   })
   window.addEventListener('pointercancel', () => {
+    if (drag?.kind === 'piece' && drag.moved) returnToTray(drag)
     drag = null
     selected = false
     update()
