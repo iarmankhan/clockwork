@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rebuild every sound. Needs `blood` 0.0.19 and ffmpeg on PATH; from the
-# workspace root: source reel/env && clockwork/audio/render.sh
+# project root: ./audio/render.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 scratch=$(mktemp -d)

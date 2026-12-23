@@ -4,4 +4,4 @@ cd "$(dirname "$0")/engine"
 blood check
 blood lint
 blood test
-blood build calibre --release --target wasm32-unknown-unknown --emit cdylib -o ../public/movement.wasm
+blood build calibre --release --target wasm32-unknown-unknown --emit cdylib -o movement.wasm
