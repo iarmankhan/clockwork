@@ -1,10 +1,10 @@
 # Clockwork
 
-[Play in your browser](https://iarmankhan.github.io/clockwork/) · [Download the offline game and film](https://github.com/iarmankhan/clockwork/releases/tag/v0.1.0)
+[Play in your browser](https://clockwork-blood.vercel.app/) · [Download the offline game and film](https://github.com/iarmankhan/clockwork/releases/tag/v0.1.0)
 
 Assemble an open mechanical wristwatch in five pieces and wind it to life. The finished watch can keep local time.
 
-[![Clockwork with the watch assembled](public/bench.png)](https://iarmankhan.github.io/clockwork/)
+[![Clockwork with the watch assembled](public/bench.png)](https://clockwork-blood.vercel.app/)
 
 ## At the bench
 
