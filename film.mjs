@@ -9,20 +9,24 @@ const width = proof ? 420 : 1080,
   height = (width * 4) / 3
 const fps = 30
 const times = proof
-  ? [0.7, 2.7, 3.8, 5.3, 7.1, 9.3, 11.1, 12.4, 14.4, 15.6, 16.9, 17.7]
+  ? [0.7, 2.7, 3.8, 4.7, 6.8, 8.6, 10.6, 12.4, 13.9, 15.6, 16.9, 17.7]
   : Array.from({ length: 18 * fps }, (_, i) => i / fps)
 const folder = proof ? 'proof.frames' : 'film.frames'
 await mkdir(folder, { recursive: true })
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false, watch: null } })
 await server.listen()
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME || undefined,
-  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
-})
+const launch = () =>
+  chromium.launch({
+    executablePath: process.env.CHROME || undefined,
+    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+  })
 let index = 0
-async function render() {
+async function render(browser) {
   const page = await browser.newPage({ viewport: { width, height } })
   page.on('pageerror', (err) => console.error(err))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') console.error(msg.text())
+  })
   await page.goto(server.resolvedUrls.local[0] + '?film')
   await page.waitForFunction(() => window.frame !== undefined)
   await page.evaluate(() => document.fonts.ready)
@@ -36,10 +40,11 @@ async function render() {
     if (i % 30 === 0) console.log(i, '/', times.length)
   }
 }
+const workers = await Promise.all(Array.from({ length: proof ? 1 : 3 }, launch))
 try {
-  await Promise.all(Array.from({ length: proof ? 1 : 3 }, render))
+  await Promise.all(workers.map(render))
 } finally {
-  await browser.close()
+  await Promise.all(workers.map((browser) => browser.close()))
   await server.close()
 }
 const input = ['-loglevel', 'error', '-y', '-framerate', String(fps), '-i', join(folder, '%04d.jpg')]

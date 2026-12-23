@@ -4,51 +4,94 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 export const pi = Math.PI,
   tau = 2 * pi
-// A procedural, camera-space strip-light studio. Local coordinates keep
-// the brushed machining marks attached to the part as it spins.
-function alloy(hex, polish = 1, grain = 1) {
+import { studio } from './studio.js'
+// Reflected strip lights, dark flags and a warm bounce card. Machining
+// marks live in object space and use pixel derivatives for distant shots.
+export function alloy(hex, polish = 1, grain = 1, finish = 0) {
   return new T.ShaderMaterial({
     uniforms: {
+      ...studio,
       tint: { value: new T.Color(hex).convertLinearToSRGB() },
       polish: { value: polish },
       grain: { value: grain },
+      finish: { value: finish },
     },
     vertexShader: `
-      varying vec3 n,p,q;
+      varying vec3 n,p,q,light;
+      uniform mat4 fromLight;
       void main(){
-        n=normalMatrix*normal; p=position;
-        q=(modelViewMatrix*vec4(position,1.)).xyz;
+        n=normalMatrix*normal;p=position;q=(modelViewMatrix*vec4(position,1.)).xyz;
+        light=(fromLight*modelMatrix*vec4(position,1.)).xyz*.5+.5;
         gl_Position=projectionMatrix*vec4(q,1.);
       }`,
     fragmentShader: `
-      varying vec3 n,p,q;
+      varying vec3 n,p,q,light;
       uniform vec3 tint;
-      uniform float polish,grain;
+      uniform float polish,grain,finish,texel;
+      uniform sampler2D shadow;
       float hash(vec2 p){
         vec3 a=fract(vec3(p.xyx)*.1031);
         a+=dot(a,a.yzx+33.33);
         return fract((a.x+a.y)*a.z);
       }
+      float visibility(){
+        if(max(abs(light.x-.5),abs(light.y-.5))>.498)return 1.;
+        float bias=.00026+min(.0006,fwidth(light.z)*.65);
+        float dz=max(0.,light.z-texture2D(shadow,light.xy).r);
+        float width=texel*1.35+min(.006,dz*.26);
+        float total=0.;
+        vec2 dir=vec2(.6,.8);
+        for(int i=0;i<16;i++){
+          dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
+          vec2 uv=light.xy+dir*width*sqrt(float(i)/16.);
+          total+=smoothstep(-.00026,.00018,texture2D(shadow,uv).r-light.z+bias);
+        }
+        return total/16.;
+      }
+      float strip(float x,float edge,float blur){
+        return 1.-smoothstep(edge-blur,edge+blur,abs(x));
+      }
       void main(){
         vec3 N=normalize(n);
-        vec3 r=reflect(normalize(vec3(q.xy*.092,-1.)),N);
-        float sky=dot(r,vec3(-.64,.63,.24));
-        float a=atan(p.y+.00001,p.x+.00001);
-        float b=length(p.xy);
-        float d=dot(q.xy,vec2(.66,.32));
-        float sat=.63+.30*cos(a*2.+1.15)+.09*sin(4.*a-.54)+.08*cos(6.*a);
-        float brushed=(hash(vec2(floor(b*820.),0.))-.5)*.11+(hash(floor(p.xy*550.))-.5)*.09;
-        float diffuse=.57+.48*max(0.,dot(N,normalize(vec3(-.56,.74,.72))));
-        float band=.16+.5*max(sky,0.)+.12*cos(3.6*d+.5);
-        float spec=smoothstep(.72,.76,sky)*(1.-smoothstep(.93,.99,sky))+
-           smoothstep(.91,.97,abs(r.x))*.78+
-           pow(max(0.,dot(r,normalize(vec3(.48,-.64,.55)))),12.)*.95;
-        float face=smoothstep(.65,.97,N.z);
-        float base=mix(band+.10,sat*.83+.26+.12*cos(d*2.7),face);
-        vec3 c=tint*(mix(diffuse,base,polish)+brushed*grain);
-        c+=polish*(spec*vec3(.98,.94,.87)*.52+pow(sat,5.)*face*.12);
-        c+=vec3(.06,.08,.105)*max(0.,-sky);
-        c=min(c,vec3(.78))+.22*(1.-exp(-max(c-.78,0.)*4.55));
+        vec3 r=reflect(normalize(vec3(q.xy*.106,-1.)),N);
+        vec2 brush=p.xy;
+        float sat=1.;
+        float fine=0.;
+        float pattern=0.;
+        if(finish==1.){
+          // Côtes de Genève on the bridges, cut in overlapping passes.
+          vec2 pt=mat2(.91,-.415,.415,.91)*p.xy;
+          float band=fract(pt.x*3.47);
+          brush=vec2(band-.5,1.15+fract(pt.y*17.)*.03);
+          pattern=.19*band+.08*sin(band*4.8)-.09;
+          fine=sin((pt.y+brush.x*brush.x*.04)*690.)*.045;
+        }else if(finish==2.){
+          vec2 pt=p.xy*5.2;
+          pt.x+=mod(floor(pt.y),2.)*.5;
+          brush=fract(pt)-.5;
+          pattern=.075*cos(atan(brush.y,brush.x)*2.0+.6)-.04;
+        }
+        float a=atan(brush.y+.00001,brush.x+.00001);
+        float b=length(brush);
+        float direction=atan(r.y+.43,r.x-.56);
+        sat=.38+.52*pow(abs(cos(a-direction)),3.)+.10*cos(a*4.+.9);
+        float radial=hash(vec2(floor(b*630.),0.))-.5;
+        float brushed=fine+radial*.115/(1.+fwidth(b)*170.)+(hash(floor(p.xy*580.))-.5)*.045;
+        float lit=visibility();
+        float front=max(0.,dot(N,normalize(vec3(-.48,.65,.64))));
+        float d=r.x*.89+r.y*.45;
+        float shine=strip(d+.32,.106,.10)*.77+strip(d-.46,.08,.07)*.39+
+          strip(r.y-.67,.18,.11)*.48+strip(r.y+.76,.08,.06)*.58;
+        float hard=strip(r.x*.52-r.y*.85+.52,.075,.026)+strip(d-.29,.028,.012)*.51;
+        float face=smoothstep(.58,.98,N.z);
+        vec3 ambient=vec3(.09,.128,.145)*max(-r.x,0.)+vec3(.16,.095,.044)*max(r.x,0.);
+        float base=mix(.14+.27*front,.36+sat*.46+.22*front,face);
+        base+=.32*shine+.25*hard;
+        vec3 c=tint*(mix(.50+.49*front,base,polish)+brushed*grain+pattern);
+        c+=polish*(ambient+vec3(1.,.945,.84)*(.25*shine+.245*hard+.15*pow(sat,5.)*face));
+        c*=mix(vec3(.37,.41,.49),vec3(1.),lit);
+        if(finish==3.)c+=vec3(.48,.015,.07)*pow(1.-abs(N.z),.56)+vec3(.93)*pow(max(0.,dot(r,normalize(vec3(-.33,.5,.74)))),30.);
+        c=min(c,vec3(.80))+.20*(1.-exp(-max(c-.80,0.)*4.7));
         gl_FragColor=vec4(c,1.);
       }`,
   })
@@ -60,9 +103,10 @@ export const silver = alloy(0xd2d4d0),
   bronze = alloy(0xa06226, 0.75),
   dark = alloy(0x1d252b, 0.2),
   black = alloy(0x0b1214, 0.04),
-  bridge = alloy(0x424e53, 0.52),
+  bridge = alloy(0x596066, 0.63, 1, 1),
+  perlage = alloy(0x46525b, 0.38, 1, 2),
   navy = alloy(0x204675, 0.5),
-  ruby = alloy(0xb10737, 0.65),
+  ruby = alloy(0x930329, 0.75, 0.1, 3),
   milk = alloy(0xfff0cc, 0.18),
   red = alloy(0xe64924, 0.38)
 export function group(parent, x = 0, y = 0, z = 0) {

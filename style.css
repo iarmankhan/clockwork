@@ -562,3 +562,20 @@ h2 {
   font: 18px var(--mono);
   color: #e1c185aa;
 }
+
+.film #endcard {
+  top: auto;
+  bottom: 0;
+  padding: 14vh 0 9vh;
+  background: linear-gradient(transparent, rgba(3, 10, 9, 0.88) 65%);
+  text-shadow: 0 2px 6px #0009;
+}
+#view {
+  background: #0b1c19eb;
+  box-shadow: 0 3px 16px #08130e44;
+}
+.mobile #actions {
+  background: #0b1c19e6;
+  border-radius: 12px;
+  padding: 7px;
+}

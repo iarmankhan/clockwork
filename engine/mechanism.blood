@@ -45,7 +45,7 @@ pub fn seat(t: f64) -> f64 { ease(t/0.55) }
 
 @export("cw_movie")
 pub fn shot(index: i32, t: f64) -> f64 {
-    if index == 5 { return ease((t-11.6)/1.6) }
+    if index == 5 { return roll(t) }
     ease((t-2.15-index.to_f64()*1.9)/1.05)
 }
 
@@ -60,13 +60,13 @@ pub fn angle(i: i32, seconds: f64) -> f64 {
     let pi = std.f64.PI
     let turns = std.f64.floor(seconds*4.0)
     let tick = (turns+ease((seconds*4.0-turns)*4.0))/4.0
-    let a = tick*0.18
+    let a = tick*pi/55.0
     let line = -0.6435011087932844
     let b = mesh(a,line,44.0,28.0)
     let c = mesh(b,line,28.0,32.0)
     match i {
         0 => a, 1 => b, 2 => c, 3 => mesh(c,line+pi*0.5,32.0,24.0),
-        4 => 1.36*std.f64.sin(seconds*4.0*pi),
+        4 => 3.7*ease(seconds/0.52)*std.f64.sin(seconds*4.0*pi),
         5 => 0.96-seconds*pi/21600.0,
         6 => -0.964-seconds*pi/1800.0,
         _ => -3.48-tick*pi/30.0,

@@ -1,3 +1,7 @@
+import { bench } from './bench.js'
+import { studio } from './studio.js'
+import { makeTweezers } from './tweezers.js'
+import { studioLight, macroLens } from './studio.js'
 import './style.css'
 import * as T from 'three'
 import { buildWatch } from './watch.js'
@@ -10,6 +14,11 @@ const sounds = import.meta.glob('./audio/*.wav', { eager: true, query: '?url', i
 const audio = {}
 for (const [file, url] of Object.entries(sounds))
   audio[file.split('/').pop().split('.')[0]] = new Audio(url)
+let tool,
+  keyLight,
+  lens,
+  shownCharge = 0,
+  previousTime = 0
 let muted = false,
   synced = false,
   seatTimer
@@ -177,7 +186,7 @@ function animate(t, movie) {
   let seconds = step === 6 ? t - started : 0,
     power = charge
   if (movie) {
-    seconds = Math.max(0, t - 13.2)
+    seconds = t < 2.1 ? t + 2 : Math.max(0, t - 13.2)
     power = M.cw_movie(5, t)
     filmCamera(t)
   } else {
@@ -194,16 +203,27 @@ function animate(t, movie) {
       fx('tick', tick % 2 ? 0.91 : 1)
     }
   }
-  crown.rotation.x = power * pi * 6
-  rotor.rotation.z = M.cw_angle(4, seconds) + power * 0.26
+  if (!movie) {
+    const dt = Math.min(0.05, Math.max(0, t - previousTime))
+    previousTime = t
+    shownCharge = mix(shownCharge, charge, 1 - Math.exp(-dt * 13))
+    if (Math.abs(shownCharge - charge) < 0.00025) shownCharge = charge
+    power = shownCharge
+  }
+  crown.rotation.x = power * 5.32
+  model.winder.rotation.z = -power * 1.72
+  model.band.visible = movie || inspect || (!mobile && !orbit)
+  model.glass.visible = movie ? t < 2.1 || t >= 13.2 : step === 6
+  model.glass.material.uniforms.reveal.value = movie ? 1 : Math.min(1, seconds * 3)
+  rotor(M.cw_angle(4, seconds), seconds)
   rig.updateMatrixWorld()
-  let moving = false
+  let moving = !movie && shownCharge !== charge
   for (let i = 0; i < 5; i++) {
     const p = pieces[i]
     const fraction = movie ? M.cw_movie(i, t) : i < step ? M.cw_seat(t - landed[i].time) : 0
     const inPlace = fraction >= 1
-    if (i < 4) shadows[i].visible = fraction > 0.72
-    p.visible = movie ? fraction > 0 || t < 2.1 : inPlace || (!inspect && view < 0.98) || i < step
+    if (i < 4) shadows[i].material.opacity = movie && t < 2.1 ? 1 : fraction
+    p.visible = movie ? t >= 2.1 + i * 1.9 || t < 2.1 : inPlace || (!inspect && view < 0.98) || i < step
     if (i === 4) {
       const clock = synced ? new Date() : null
       const local = clock
@@ -220,34 +240,55 @@ function animate(t, movie) {
     if (inPlace || (movie && t < 2.1)) {
       p.position.copy(slots[i])
       p.scale.setScalar(1)
-      if (!movie && t - landed[i].time < 0.68) {
-        p.position.z += 0.028 * Math.sin(((t - landed[i].time - 0.55) * pi) / 0.13)
-        moving = true
-      }
     } else if (movie) {
-      p.position.copy(slots[i])
-      p.position.z += 4 * (1 - fraction)
-      p.position.x += 1.3 * (1 - fraction)
-      p.rotation.y = 0.62 * (1 - fraction)
-      p.rotation.z += 0.9 * (1 - fraction)
+      const elapsed = t - 2.15 - i * 1.9
+      const pose = (k) => M.cw_transfer(k, elapsed)
+      p.position.copy(slots[i]).add(V(pose(0), pose(1), pose(2)))
+      p.rotation.z += pose(3)
     } else {
-      const movingPart = drag?.kind === 'piece' && i === step
-      const start = i < step ? landed[i].from : movingPart ? drag.at : homes[i]
-      const s = i < step ? landed[i].scale : movingPart ? 1 : scales[i]
-      p.position.copy(start).lerp(slots[i], fraction)
-      p.position.z += 0.91 * Math.sin(pi * fraction)
-      p.scale.setScalar(mix(s, 1, fraction))
-      if (i < step) moving = true
-      if (i === 4 && !movingPart) p.position.y += 0.36 * p.scale.x * (1 - fraction)
-      if (i >= step) {
-        p.position.applyMatrix4(rig.matrixWorld.clone().invert())
-        p.scale.divideScalar(rig.scale.x)
-        p.quaternion.premultiply(rig.quaternion.clone().invert())
+      const movingPart = drag?.kind === 'piece' && i === step && drag.moved
+      const home = homes[i].clone()
+      if (i === 4) home.y += 0.36 * scales[i]
+      // Start in screen coordinates, then carry in the plane of the dial.
+      // Land vertically only after the bore is centred over the post.
+      const start = i < step ? landed[i].from : movingPart ? drag.at : home
+      const from = start.clone().applyMatrix4(rig.matrixWorld.clone().invert())
+      const pickup = movingPart ? clamp((t - drag.since) / 0.14, 0, 1) : 0
+      if (movingPart && pickup < 1) moving = true
+      const s = i < step ? landed[i].scale : mix(scales[i], 1, pickup)
+      const approach = M.cw_seat((t - (landed[i]?.time ?? t)) * 1.55)
+      p.position.copy(from).lerp(slots[i], approach)
+      p.scale.setScalar(mix(s, 1, approach))
+      const q = rig.quaternion.clone().invert()
+      q.slerp(new T.Quaternion(), approach)
+      p.quaternion.premultiply(q)
+      if (i < step) {
+        const lift = Math.max(from.z, 1.11)
+        p.position.z = mix(from.z, lift, Math.min(1, approach * 3))
+        p.position.z = mix(p.position.z, slots[i].z, M.cw_seat((t - landed[i].time - 0.27) * 1.965))
+        moving = true
       }
     }
   }
+  if (movie) {
+    const i = Math.floor((t - 2.1) / 1.9)
+    const elapsed = t - 2.15 - i * 1.9
+    if (i >= 0 && i < 5)
+      tool(pieces[i], i, M.cw_radius(i), M.cw_transfer(4, elapsed), M.cw_transfer(5, elapsed))
+    else tool(null)
+  }
   if (!movie) moveSocket()
-  renderer.render(scene, camera)
+  keyLight(renderer, scene)
+  if (movie)
+    lens(
+      scene,
+      camera,
+      0.12 * rig.scale.x,
+      clamp((rig.scale.x - 0.75) * 0.38, 0.05, 0.48),
+      rig,
+      seconds > 0 ? M.cw_angle(4, seconds + 0.006) - M.cw_angle(4, seconds - 0.006) : 0,
+    )
+  else renderer.render(scene, camera)
   return moving
 }
 function filmCamera(t) {
@@ -256,7 +297,7 @@ function filmCamera(t) {
   rig.scale.setScalar(z)
   rig.position.copy(V(-x, -y, -0.18).applyQuaternion(rig.quaternion).multiplyScalar(z))
   rig.position.y += lift
-  $('lens').style.opacity = clamp((z - 0.83) * 0.83, 0, 1)
+  $('lens').style.opacity = 0
   $('endcard').style.opacity = opacity
 }
 function draw() {
@@ -279,6 +320,7 @@ function reset() {
   loupe = 0
   step = 0
   charge = 0
+  shownCharge = 0
   tick = 0
   selected = inspect = orbit = false
   rotX = rotY = 0
@@ -290,7 +332,9 @@ function seat(at, scale) {
   if (step >= 5) return
   const slot = model.slots[step]
   const next = M.cw_place(step, step, slot.x, slot.y)
-  landed.push({ from: at.clone(), scale, time: performance.now() / 1000 })
+  const from = at.clone()
+  if (step === 4 && scale !== 1) from.y += 0.36 * scale
+  landed.push({ from, scale, time: performance.now() / 1000 })
   step = next
   selected = false
   seatTimer = setTimeout(() => fx('seat'), 480)
@@ -320,6 +364,7 @@ function begin(e, kind) {
   e.currentTarget.setPointerCapture(e.pointerId)
   drag = {
     kind,
+    since: performance.now() / 1000,
     id: e.pointerId,
     x: e.clientX,
     y: e.clientY,
@@ -355,7 +400,10 @@ function interact() {
     if (!drag || drag.id !== e.pointerId) return
     const dx = e.clientX - drag.x,
       dy = e.clientY - drag.y
-    if (Math.hypot(dx, dy) > 5) drag.moved = true
+    if (!drag.moved && Math.hypot(dx, dy) > 5) {
+      drag.moved = true
+      drag.since = performance.now() / 1000
+    }
     if (drag.kind === 'wind') {
       if (drag.moved) wind(Math.abs(e.clientY - drag.last) / Math.max(58, unit))
       drag.last = e.clientY
@@ -456,6 +504,12 @@ async function boot() {
   camera = new T.OrthographicCamera(-5, 5, 5, -5, 0.1, 80)
   camera.position.z = 30
   model = buildWatch(rig, M)
+  if (film) {
+    tool = makeTweezers(rig)
+    bench(rig, studio)
+  }
+  keyLight = studioLight(rig, film)
+  if (film) lens = macroLens(renderer, innerWidth, innerHeight)
   resize()
   update()
   if (film) {

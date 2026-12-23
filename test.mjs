@@ -35,3 +35,22 @@ test('camera tracks are finite and each part seats on its sound cue', () => {
     assert.ok(m.cw_camera(2, f / 30) > 0)
   }
 })
+
+test('the tool aligns above the arbor before landing and releases before withdrawal', () => {
+  let last = Infinity
+  for (let frame = 0; frame <= 60; frame++) {
+    const pose = (k) => m.cw_transfer(k, frame / 30)
+    assert.ok(pose(2) <= last && pose(2) >= 0)
+    last = pose(2)
+    if (pose(2) < 0.18) assert.deepEqual([pose(0), pose(1), pose(3)], [0, 0, 0])
+    if (pose(4) > 0) assert.equal(pose(2), 0)
+    if (pose(5) > 0.15) assert.equal(pose(4), 1)
+  }
+  assert.equal(last, 0)
+})
+
+test('the fourth wheel and seconds hand complete the same revolution per minute', () => {
+  const delta = (i) => m.cw_angle(i, 60) - m.cw_angle(i, 0)
+  assert.ok(Math.abs(delta(3) + 2 * Math.PI) < 1e-8)
+  assert.ok(Math.abs(delta(3) - delta(7)) < 1e-8)
+})

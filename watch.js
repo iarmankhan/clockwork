@@ -1,3 +1,5 @@
+import { buildBalance } from './balance.js'
+import { fittings, straps, ratchet } from './fittings.js'
 import * as T from 'three'
 import {
   pi,
@@ -21,6 +23,7 @@ import {
   dark,
   black,
   bridge,
+  perlage,
   navy,
   milk,
   red,
@@ -89,7 +92,7 @@ function housing(g) {
     pin.rotation.y = pi / 2
     disc(pin, 0.046, 0, 3.55, steel)
   }
-  disc(metal, 3.22, -0.28, 0.6, dark)
+  disc(metal, 3.22, -0.31, 0.56, dark)
   ring(metal, 3.22, 2.96, -0.41, 0.63, steel, 0.04)
   ring(metal, 3.18, 2.98, 0.24, 0.135, silver, 0.045)
   wire(metal, 3.2, 0.31, 0.033, steel)
@@ -99,7 +102,7 @@ function housing(g) {
   wire(metal, 2.978, 0.401, 0.013, bevel)
   wire(metal, 2.55, 0.392, 0.019, gold)
   wire(metal, 2.506, 0.359, 0.032, steel)
-  disc(metal, 2.52, -0.082, 0.16, black)
+  disc(metal, 2.52, -0.082, 0.16, perlage)
   for (let i = 0; i < 32; i++) wire(metal, 0.1 + i * 0.075, 0.002, 0.003, bridge)
   for (let i = 0; i < 12; i++) {
     if ([1, 2, 5, 6, 7, 8, 9].includes(i)) continue
@@ -152,10 +155,13 @@ function housing(g) {
     g,
     1.58,
     0.65,
-    0.195,
+    0.201,
     (c) => {
       c.textAlign = 'center'
       c.fillStyle = '#ffe1a3'
+      c.shadowColor = '#080c11'
+      c.shadowBlur = 6
+      c.shadowOffsetY = 3
       c.font = '.244px "Instrument Serif"'
       c.fillText('Clockwork', 0, -0.01)
       c.font = '.093px "IBM Plex Mono"'
@@ -182,6 +188,12 @@ function housing(g) {
   }
   wire(crown, 0.304, 0.228, 0.027, gold)
   disc(crown, 0.3, 0.228, 0.026, steel)
+  wire(crown, 0.228, 0.255, 0.012, gold)
+  for (const a of [-0.53, 0.53]) {
+    const signature = group(crown)
+    signature.rotation.z = a
+    block(signature, 0.034, 0.32, 0.017, bevel, 0, 0, 0.252)
+  }
   batch(crown)
   return crown
 }
@@ -204,7 +216,16 @@ function wheel(g, r, i, wasm, spokes, material) {
   for (let j = 0; j < spokes; j++) {
     const spoke = group(g)
     spoke.rotation.z = (j * tau) / spokes
-    block(spoke, r - 0.073, r * 0.113, 0.058, material, (r - 0.073) / 2, 0, 0.032)
+    const arm = new T.Shape()
+    const l = r - 0.098,
+      inner = 0.09,
+      w = 0.031
+    arm.moveTo(inner, -w * 2)
+    arm.bezierCurveTo(inner + 0.055, -w, l - 0.072, -w * 0.7, l, -w * 1.95)
+    arm.lineTo(l, w * 1.95)
+    arm.bezierCurveTo(l - 0.072, w * 0.7, inner + 0.055, w, inner, w * 2)
+    arm.closePath()
+    extrude(spoke, arm, 0.003, 0.052, material, 0.006)
   }
   disc(g, 0.136, 0.045, 0.089, material)
   wire(g, 0.125, 0.089, 0.009, bevel)
@@ -219,39 +240,6 @@ function barrel(g) {
   wire(g, 0.693, 0.076, 0.013, bevel)
   disc(g, 0.32, 0.073, 0.04, steel)
   wire(g, 0.3, 0.1, 0.018, silver)
-  screw(g, 0, 0, 0.11, 0.155)
-}
-function balance(g) {
-  const mechanism = group(g, -1.15, -1.05, 0.137)
-  disc(mechanism, 0.9, -0.08, 0.025, dark)
-  const spring = new T.Curve()
-  spring.getPoint = (t) =>
-    new T.Vector3(
-      (0.13 + 0.47 * t) * Math.cos(22 * pi * t),
-      (0.13 + 0.47 * t) * Math.sin(22 * pi * t),
-      0,
-    )
-  mechanism.add(new T.Mesh(new T.TubeGeometry(spring, 480, 0.009, 4, false), steel))
-  const rotor = group(mechanism, 0, 0, 0.064)
-  ring(rotor, 0.865, 0.751, 0, 0.075, gold)
-  wire(rotor, 0.845, 0.083, 0.012, bevel)
-  for (let j = 0; j < 3; j++) {
-    const a = group(rotor)
-    a.rotation.z = (tau * j) / 3
-    block(a, 0.826, 0.082, 0.066, gold, 0.4, 0, 0.035)
-  }
-  for (let i = 0; i < 12; i++)
-    screw(rotor, 0.8 * Math.cos((i * tau) / 12), 0.8 * Math.sin((i * tau) / 12), 0.082, 0.035)
-  batch(rotor)
-  const cock = group(mechanism, 0, 0, 0.17)
-  cock.rotation.z = -2.56
-  block(cock, 1.21, 0.273, 0.072, steel, 0.495, 0, 0, 0.035)
-  block(cock, 1.17, 0.216, 0.045, bridge, 0.495, 0, 0.044)
-  disc(cock, 0.19, 0.015, 0.1, silver)
-  jewel(cock, 0, 0, 0.067, 0.117)
-  screw(cock, 0.795, 0, 0.068, 0.07)
-  batch(cock)
-  return rotor
 }
 function hands(g) {
   const parts = []
@@ -284,8 +272,11 @@ export function buildWatch(scene, wasm) {
   const watch = group(scene)
   shade(watch, 0.08, -0.23, -0.632, 3.99, 0.99)
   shade(watch, 0, -0.05, -0.625, 3.62, 0.92)
+  const band = group(watch)
+  straps(band)
+  const glass = fittings(watch)
   const crown = housing(watch),
-    rotor = balance(watch)
+    rotor = buildBalance(watch)
   const slots = [],
     pieces = [],
     shadows = []
@@ -301,8 +292,11 @@ export function buildWatch(scene, wasm) {
       pointers = hands(part)
       break
     }
-    disc(watch, r - 0.048, 0.014, 0.025, bridge, x, y)
-    for (let k = 0; k < 6; k++) wire(watch, (r - 0.075) * (0.42 + 0.09 * k), 0.029, 0.005, dark, x, y)
+    disc(watch, r - 0.048, 0.014, 0.025, perlage, x, y)
+    for (let j = 0; j < 3; j++) {
+      const a = (j * tau) / 3 + 0.43
+      screw(watch, x + (r - 0.161) * Math.cos(a), y + (r - 0.161) * Math.sin(a), 0.045, 0.04)
+    }
     wire(watch, r - 0.055, 0.043, 0.011, steel, x, y)
     wire(watch, r * 0.58, 0.039, 0.005, bridge, x, y)
     disc(watch, 0.185, 0.054, 0.08, steel, x, y)
@@ -313,5 +307,6 @@ export function buildWatch(scene, wasm) {
     if (i === 0) barrel(part)
     batch(part)
   }
-  return { watch, crown, rotor, slots, pieces, shadows, pointers }
+  const winder = ratchet(pieces[0])
+  return { watch, crown, rotor, slots, pieces, shadows, pointers, band, glass, winder }
 }
