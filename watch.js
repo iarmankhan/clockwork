@@ -1,5 +1,5 @@
 import { buildBalance } from './balance.js'
-import { fittings, straps, ratchet } from './fittings.js'
+import { fittings, straps, ratchet, inscription } from './fittings.js'
 import * as T from 'three'
 import {
   pi,
@@ -29,15 +29,6 @@ import {
   red,
 } from './metal.js'
 
-function arcText(c, text, r, center, step) {
-  c.save()
-  c.rotate(center - ((text.length - 1) * step) / 2)
-  for (const ch of text) {
-    c.fillText(ch, 0, -r)
-    c.rotate(step)
-  }
-  c.restore()
-}
 function chapter(g) {
   paint(
     g,
@@ -105,7 +96,7 @@ function housing(g) {
   disc(metal, 2.52, -0.082, 0.16, perlage)
   for (let i = 0; i < 32; i++) wire(metal, 0.1 + i * 0.075, 0.002, 0.003, bridge)
   for (let i = 0; i < 12; i++) {
-    if ([1, 2, 5, 6, 7, 8, 9].includes(i)) continue
+    if ([1, 2, 3, 5, 6, 7, 8, 9].includes(i)) continue
     const t = (i * tau) / 12
     screw(metal, 2.37 * Math.cos(t), 2.37 * Math.sin(t), 0.075, 0.064)
   }
@@ -151,12 +142,7 @@ function housing(g) {
   }
   batch(metal)
   chapter(g)
-  paint(g, 5.1, 5.1, 0.138, (c) => {
-    c.fillStyle = '#ded9be'
-    c.font = '.09px "IBM Plex Mono"'
-    c.textAlign = 'center'
-    arcText(c, 'S E V E N T E E N   J E W E L S', -2.284, 0, -0.024)
-  })
+  paint(g, 5.1, 5.1, 0.138, (c) => inscription(c, 'SEVENTEEN JEWELS', -1))
   const crown = group(g, 3.434, 0, -0.047)
   crown.rotation.y = pi / 2
   disc(crown, 0.215, -0.16, 0.44, steel)

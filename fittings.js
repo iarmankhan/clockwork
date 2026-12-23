@@ -23,6 +23,21 @@ import {
   screw,
 } from './metal.js'
 
+// Matching maker and jewel inscriptions, read left to right on opposite arcs.
+export function inscription(c, text, side) {
+  const step = side * 0.048
+  c.save()
+  c.font = '.09px "IBM Plex Mono"'
+  c.textAlign = 'center'
+  c.fillStyle = '#ded9be'
+  c.rotate(-((text.length - 1) * step) / 2)
+  for (const ch of text) {
+    c.fillText(ch, 0, -side * 2.284)
+    c.rotate(step)
+  }
+  c.restore()
+}
+
 // Padded calfskin, formed around the two spring bars. The thread runs
 // through paired awl holes on each side of the folded edge.
 export function straps(g) {
@@ -99,13 +114,10 @@ export function fittings(w) {
   label.width = 1024
   label.height = 256
   const ink = label.getContext('2d')
-  ink.font = '186px "Instrument Serif"'
-  ink.textAlign = 'center'
-  ink.lineWidth = 5
-  ink.strokeStyle = 'white'
-  ink.strokeText('plixy.tech', 512, 183)
-  ink.fillStyle = 'white'
-  ink.fillText('plixy.tech', 512, 183)
+  ink.translate(512, 128)
+  ink.scale(640, 640)
+  ink.translate(0, 2.284)
+  inscription(ink, 'PLIXY.TECH', 1)
   const etch = new T.CanvasTexture(label)
   etch.anisotropy = 4
   const glass = mesh(
@@ -116,7 +128,7 @@ export function fittings(w) {
       depthWrite: false,
       uniforms: { etch: { value: etch }, reveal: { value: 1 } },
       vertexShader: `varying vec3 N,P; varying vec2 mark;
-      void main(){mark=(position.xy-vec2(0.,1.66))/vec2(2.15,.5375)+.5;N=normalMatrix*normal;P=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(P,1.);}`,
+      void main(){mark=(position.xy-vec2(0.,2.284))/vec2(1.6,.4)+.5;N=normalMatrix*normal;P=(modelViewMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*vec4(P,1.);}`,
       fragmentShader: `varying vec3 N,P; varying vec2 mark; uniform float reveal; uniform sampler2D etch;
       void main(){
         vec3 n=normalize(N);
@@ -127,12 +139,9 @@ export function fittings(w) {
         float fine=smoothstep(.455,.46,d)*(1.-smoothstep(.479,.49,d));
         float fres=pow(1.-max(0.,dot(n,-v)),2.);
         float letters=texture2D(etch,mark).a;
-        vec2 spread=vec2(.005,.02);
-        float edge=max(max(texture2D(etch,mark+spread).a,texture2D(etch,mark-spread).a),
-                       max(texture2D(etch,mark+vec2(-spread.x,spread.y)).a,texture2D(etch,mark+vec2(spread.x,-spread.y)).a));
         float reflection=.019+.075*strip+.11*fine+.42*fres;
-        vec3 tint=mix(vec3(.71,.836,.96),vec3(.02,.025,.03),edge);
-        gl_FragColor=vec4(mix(tint,vec3(1.,.944,.81),letters),reveal*max(reflection,max(.72*edge,letters*(.89+.11*strip))));
+        gl_FragColor=vec4(mix(vec3(.71,.836,.96),vec3(222.,217.,190.)/255.,smoothstep(0.,.12,letters)),
+                          reveal*max(reflection,letters));
       }`,
     }),
     0,

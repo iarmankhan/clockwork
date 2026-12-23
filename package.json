@@ -1,6 +1,6 @@
 {
   "name": "clockwork",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A miniature mechanical watch in Blood and WebGL",
   "scripts": {
     "test": "node test.mjs",
