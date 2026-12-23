@@ -1,0 +1,321 @@
+namespace clockwork
+
+// Every sound is a bank of damped resonators plus filtered noise. `dry` and
+// `wet` are interleaved 48 kHz stereo buses; `wet` feeds the reverb.
+priv fn sin(x: f64) -> f64 { std.f64.sin(x) }
+priv fn cos(x: f64) -> f64 { std.f64.cos(x) }
+priv fn sq(x: f64) -> f64 { x*x }
+
+priv struct Bus { dry: Vec<f64>, wet: Vec<f64> }
+
+priv fn bus(seconds: f64) -> Bus {
+    let n = (seconds*48000.0).to_u64()*2
+    Bus { dry: Vec.filled<f64>(n,0.0), wet: Vec.filled<f64>(n,0.0) }
+}
+
+priv fn put(mut b: Bus, frame: u64, value: f64, pan: f64, send: f64) {
+    let j = frame*2
+    if j+1 >= b.dry.len() { return }
+    let left = value*(1.0-pan)
+    let right = value*(1.0+pan)
+    b.dry[j] += left
+    b.dry[j+1] += right
+    b.wet[j] += left*send
+    b.wet[j+1] += right*send
+}
+
+priv fn pitch(midi: f64) -> f64 { 440.0*std.f64.exp((midi-69.0)*0.057762265046662) }
+
+// One damped sine. `ring` is the time constant in seconds.
+priv fn mode(mut b: Bus, at: f64, hz: f64, amp: f64, ring: f64, attack: f64, pan: f64, send: f64) {
+    if hz > 19000.0 { return }
+    let start = (at*48000.0).to_u64()
+    let r = std.f64.exp(-1.0/(ring*48000.0))
+    let w = 2.0*std.f64.PI*hz/48000.0
+    let k = 2.0*r*cos(w)
+    let older = 0.0-sin(w)/r
+    let old = 0.0
+    let rise = 1.0
+    let fall = std.f64.exp(-1.0/(attack*48000.0))
+    for i in 0..(ring*7.0*48000.0).to_u64() {
+        put(mut b,start+i,old*amp*(1.0-rise),pan,send)
+        let next = k*old-r*r*older
+        older = old
+        old = next
+        rise = rise*fall
+    }
+}
+
+// A burst of band-passed noise: contact friction, hammers and air.
+priv fn grit(mut b: Bus, at: f64, hz: f64, amp: f64, ring: f64, pan: f64, send: f64) {
+    let start = (at*48000.0).to_u64()
+    let seed = 7919u64+start%100003
+    let f = 2.0*sin(std.f64.PI*hz/48000.0)
+    let low = 0.0
+    let band = 0.0
+    let env = 1.0
+    let fall = std.f64.exp(-1.0/(ring*48000.0))
+    for i in 0..(ring*7.0*48000.0).to_u64() {
+        seed = (seed*48271)%2147483647
+        let noise = seed.to_f64()/1073741823.5-1.0
+        low += f*band
+        band += f*(noise-low-0.9*band)
+        let edge = if i < 24 { i.to_f64()/24.0 } else { 1.0 }
+        put(mut b,start+i,band*env*edge*amp,pan,send)
+        env = env*fall
+    }
+}
+
+// Tweezers closing on a small steel part.
+priv fn pick(mut b: Bus, at: f64, v: f64, pan: f64, send: f64) {
+    grit(mut b,at,4200.0,0.20*v,0.004,pan,send)
+    mode(mut b,at,2870.0,0.16*v,0.012,0.0003,pan,send)
+    mode(mut b,at,4730.0,0.13*v,0.020,0.0003,pan,send)
+    mode(mut b,at,7310.0,0.05*v,0.014,0.0003,pan,send)
+    grit(mut b,at+0.031,5200.0,0.09*v,0.003,pan,send)
+    mode(mut b,at+0.031,5480.0,0.07*v,0.024,0.0003,pan,send)
+}
+
+// A part dropping into its jewel, then settling flat on the plate.
+priv fn seat(mut b: Bus, at: f64, v: f64, pan: f64, send: f64) {
+    mode(mut b,at,158.0,0.50*v,0.034,0.0015,pan,send)
+    mode(mut b,at,415.0,0.24*v,0.024,0.0008,pan,send)
+    grit(mut b,at,2300.0,0.26*v,0.005,pan,send)
+    mode(mut b,at,1380.0,0.16*v,0.030,0.0004,pan,send)
+    mode(mut b,at,2590.0,0.11*v,0.048,0.0004,pan,send)
+    mode(mut b,at,4310.0,0.05*v,0.062,0.0004,pan,send)
+    grit(mut b,at+0.047,3400.0,0.10*v,0.003,pan,send)
+    mode(mut b,at+0.047,1910.0,0.08*v,0.022,0.0004,pan,send)
+    mode(mut b,at+0.047,3620.0,0.05*v,0.070,0.0004,pan,send)
+}
+
+// One ratchet tooth: the click spring lifts, then drops.
+priv fn ratchet(mut b: Bus, at: f64, v: f64, pan: f64, send: f64) {
+    grit(mut b,at,3000.0,0.12*v,0.003,pan,send)
+    mode(mut b,at,2210.0,0.09*v,0.009,0.0003,pan,send)
+    let drop = at+0.024
+    grit(mut b,drop,3600.0,0.26*v,0.004,pan,send)
+    mode(mut b,drop,590.0,0.22*v,0.013,0.0006,pan,send)
+    mode(mut b,drop,1740.0,0.17*v,0.012,0.0003,pan,send)
+    mode(mut b,drop,3380.0,0.12*v,0.018,0.0003,pan,send)
+    mode(mut b,drop,5930.0,0.05*v,0.015,0.0003,pan,send)
+}
+
+// Lever escapement: unlock, impulse, and the pallet landing on its banking.
+priv fn tick(mut b: Bus, at: f64, v: f64, tone: f64, pan: f64, send: f64) {
+    let gaps: Vec<f64> = [0.0,0.0052,0.0116]
+    let gains: Vec<f64> = [0.38,0.55,1.0]
+    for i in 0..3 {
+        let t = at+gaps[i]
+        let g = gains[i]*v
+        grit(mut b,t,4300.0*tone,0.18*g,0.002,pan,send)
+        mode(mut b,t,840.0*tone,0.12*g,0.010,0.0004,pan,send)
+        mode(mut b,t,2960.0*tone,0.14*g,0.008,0.0002,pan,send)
+        mode(mut b,t,5170.0*tone,0.08*g,0.011,0.0002,pan,send)
+    }
+}
+
+// Stretched partials, paired strings and a felt hammer.
+priv fn piano(mut b: Bus, at: f64, midi: f64, v: f64, pan: f64) {
+    let hz = pitch(midi)
+    let body = 1.9*std.f64.exp((60.0-midi)*0.028)
+    for i in 1..9 {
+        let n = i.to_f64()
+        let f = hz*n*(1.0+0.00022*n*n)
+        let amp = v*std.f64.exp(-0.62*(n-1.0))*(if i == 7 { 0.3 } else { 1.0 })
+        let ring = body/(1.0+0.42*(n-1.0))
+        mode(mut b,at,f*0.99975,amp*0.55,ring,0.0035,pan-0.12,0.42)
+        mode(mut b,at,f*1.00025,amp*0.45,ring*0.72,0.0035,pan+0.12,0.42)
+    }
+    grit(mut b,at,420.0,v*0.22,0.014,pan,0.3)
+}
+
+priv fn bell(mut b: Bus, at: f64, midi: f64, v: f64, pan: f64) {
+    let hz = pitch(midi)
+    mode(mut b,at,hz,v,1.25,0.004,pan,0.6)
+    mode(mut b,at,hz*1.0016,v*0.5,1.1,0.004,0.0-pan,0.6)
+    mode(mut b,at,hz*2.756,v*0.22,0.42,0.002,pan,0.6)
+    mode(mut b,at,hz*5.404,v*0.07,0.16,0.001,pan,0.6)
+}
+
+// A bowed-sounding tone that swells in and leaves over `rise` and `fall`.
+priv fn swell(mut b: Bus, at: f64, length: f64, midi: f64, v: f64, rise: f64, fall: f64, pan: f64, bright: f64) {
+    let start = (at*48000.0).to_u64()
+    let hz = pitch(midi)
+    for i in 0..(length*48000.0).to_u64() {
+        let t = i.to_f64()/48000.0
+        let up = if t < rise { sq(sin(std.f64.PI*0.5*t/rise)) } else { 1.0 }
+        let left = length-t
+        let down = if left < fall { sq(sin(std.f64.PI*0.5*left/fall)) } else { 1.0 }
+        let env = up*down
+        let p = 2.0*std.f64.PI*hz*t
+        let drift = 0.35*sin(2.0*std.f64.PI*0.31*t+midi)
+        let tone = sin(p+drift)+bright*env*(0.55*sin(p*2.003)+0.28*sin(p*3.0-drift)+0.12*sin(p*4.006))
+        put(mut b,start+i,tone*env*v,pan,0.32)
+    }
+}
+
+// Eight-line feedback delay network with a Householder mix.
+priv fn reverb(mut b: Bus, seconds: f64, level: f64) {
+    let sizes: Vec<u64> = [1553,1871,2137,2477,2789,3187,3571,4001]
+    let lines = Vec.filled<f64>(32768,0.0)
+    let damp = Vec.filled<f64>(8,0.0)
+    let gains = Vec.filled<f64>(8,0.0)
+    let heads = Vec.filled<u64>(8,0u64)
+    let taps = Vec.filled<f64>(8,0.0)
+    for k in 0..8 { gains[k] = std.f64.exp(-6.9078*sizes[k].to_f64()/(seconds*48000.0)) }
+    let low_l = 0.0
+    let low_r = 0.0
+    for i in 0..b.dry.len()/2 {
+        let sum = 0.0
+        for k in 0..8 {
+            damp[k] += 0.42*(lines[k*4096+heads[k]]-damp[k])
+            taps[k] = damp[k]*gains[k]
+            sum += taps[k]
+        }
+        let in_l = if i >= 960 { b.wet[(i-960)*2] } else { 0.0 }
+        let in_r = if i >= 960 { b.wet[(i-960)*2+1] } else { 0.0 }
+        for k in 0..8 {
+            lines[k*4096+heads[k]] = taps[k]-sum*0.25+(if k%2 == 0 { in_l } else { in_r })
+            heads[k] = (heads[k]+1)%sizes[k]
+        }
+        let l = taps[0]-taps[2]+taps[4]-taps[6]
+        let r = taps[1]-taps[3]+taps[5]-taps[7]
+        // Keep the tail out of the bass.
+        low_l += 0.022*(l-low_l)
+        low_r += 0.022*(r-low_r)
+        b.dry[i*2] += (l-low_l)*level
+        b.dry[i*2+1] += (r-low_r)*level
+    }
+}
+
+priv fn film() -> Bus {
+    let b = bus(18.0)
+
+    // Macro details: a low bloom, isolated high notes and one breath of air.
+    mode(mut b,0.05,36.7,0.42,0.75,0.012,0.0,0.2)
+    mode(mut b,0.05,73.4,0.20,0.9,0.012,0.0,0.4)
+    grit(mut b,0.05,130.0,0.30,0.12,0.0,0.6)
+    swell(mut b,0.0,4.2,38.0,0.085,1.6,1.4,0.0,0.8)
+    swell(mut b,0.3,3.8,45.0,0.042,1.9,1.2,-0.3,0.7)
+    swell(mut b,1.1,2.9,52.0,0.026,1.9,0.9,0.35,0.6)
+    piano(mut b,0.35,81.0,0.085,-0.25)
+    piano(mut b,1.30,78.0,0.095,0.2)
+    piano(mut b,2.25,76.0,0.085,-0.1)
+    piano(mut b,2.725,74.0,0.060,0.15)
+    bell(mut b,0.35,93.0,0.016,0.5)
+    pick(mut b,0.82,0.30,-0.35,0.5)
+    pick(mut b,1.78,0.36,0.3,0.5)
+
+    // One bar per part. Each melody note climbs with the assembly.
+    let places: Vec<f64> = [3.2,5.1,7.0,8.9,10.8]
+    let roots: Vec<f64> = [35.0,31.0,30.0,40.0,33.0]
+    let chords: Vec<f64> = [59.0,62.0,66.0, 55.0,62.0,69.0, 57.0,62.0,66.0, 55.0,59.0,66.0, 57.0,62.0,64.0]
+    let melody: Vec<f64> = [78.0,79.0,81.0,83.0,86.0]
+    for i in 0..5 {
+        let at = places[i]
+        let grow = 0.72+i.to_f64()*0.07
+        let side = if i%2 == 0 { -0.22 } else { 0.22 }
+        let length = if i == 4 { 2.75 } else { 2.35 }
+        pick(mut b,at-0.36,0.34,side*1.5,0.3)
+        seat(mut b,at,0.50,side*0.5,0.35)
+        swell(mut b,at-0.08,length,roots[i]+12.0,0.092*grow,0.22,0.55,0.0,0.75)
+        mode(mut b,at,pitch(roots[i]+12.0),0.13*grow,0.55,0.008,0.0,0.15)
+        for k in 0..3 {
+            let note = chords[i*3+k]
+            let pan = k.to_f64()*0.3-0.3
+            piano(mut b,at+k.to_f64()*0.012,note,0.062*grow,pan)
+            piano(mut b,at+0.475*(k.to_f64()+1.0),note+12.0,0.036*grow,0.0-pan)
+            swell(mut b,at-0.12,length+0.1,note,0.017*grow,0.7,0.8,pan*1.6,0.55)
+        }
+        piano(mut b,at,melody[i],0.105*grow,side)
+        bell(mut b,at,melody[i]+12.0,0.018*grow,0.0-side)
+        // The pulse enters with the second part.
+        if i > 0 {
+            for q in 0..4 {
+                let t = at+0.475*q.to_f64()
+                mode(mut b,t,pitch(roots[i]+12.0),0.085*grow,0.085,0.004,0.0,0.1)
+                grit(mut b,t,240.0,0.055*grow,0.018,0.0,0.2)
+            }
+        }
+    }
+
+    // Winding: four turns of four teeth, tightening under a rising fifth.
+    for i in 0..16 {
+        let turn = (i%4).to_f64()
+        let v = 0.20+0.010*i.to_f64()+0.035*turn
+        ratchet(mut b,11.6+0.1*i.to_f64(),v,0.12,0.22)
+    }
+    swell(mut b,11.5,1.85,69.0,0.022,1.55,0.18,-0.35,0.7)
+    swell(mut b,11.5,1.85,76.0,0.015,1.60,0.18,0.35,0.7)
+
+    // Release: the movement runs and the harmony opens.
+    mode(mut b,13.2,36.7,0.24,0.6,0.010,0.0,0.2)
+    mode(mut b,13.2,73.4,0.20,0.9,0.008,0.0,0.3)
+    swell(mut b,13.12,4.7,38.0,0.095,0.18,2.6,0.0,0.75)
+    let open: Vec<f64> = [50.0,57.0,62.0,66.0,69.0,76.0]
+    for k in 0..6 {
+        let pan = (k.to_f64()-2.5)*0.14
+        piano(mut b,13.2+k.to_f64()*0.022,open[k],0.075,pan)
+        swell(mut b,13.1,4.7,open[k],0.014,0.5,2.8,pan*1.8,0.5)
+    }
+    piano(mut b,13.2,81.0,0.095,0.15)
+    bell(mut b,13.2,93.0,0.024,-0.3)
+    let outro: Vec<f64> = [78.0,76.0,74.0,69.0]
+    for i in 0..4 { piano(mut b,14.2+0.5*i.to_f64(),outro[i],0.062-0.005*i.to_f64(),0.2-0.12*i.to_f64()) }
+    for i in 1..6 { mode(mut b,13.2+0.5*i.to_f64(),73.4,0.075-0.010*i.to_f64(),0.10,0.004,0.0,0.1) }
+    piano(mut b,16.2,50.0,0.080,-0.1)
+    piano(mut b,16.225,69.0,0.055,0.1)
+    piano(mut b,16.25,74.0,0.070,0.2)
+    bell(mut b,16.2,86.0,0.028,0.3)
+    bell(mut b,16.45,93.0,0.014,-0.4)
+
+    for i in 0..18 {
+        let at = 13.2+0.25*i.to_f64()
+        let v = if at > 16.2 { 0.46*(1.0-(at-16.2)/1.7) } else { 0.46 }
+        tick(mut b,at,v,if i%2 == 0 { 1.0 } else { 0.91 },if i%2 == 0 { -0.08 } else { 0.08 },0.14)
+    }
+
+    reverb(mut b,2.9,0.36)
+    for i in 0..b.dry.len() {
+        let t = (i/2).to_f64()/48000.0
+        let fade = if t > 17.0 { sq(cos(std.f64.PI*0.5*(t-17.0))) } else { 1.0 }
+        b.dry[i] = b.dry[i]*fade
+    }
+    b
+}
+
+priv fn effect(name: str) -> Bus {
+    let seconds = if name == "seat" { 0.42 } else if name == "finish" { 2.2 } else if name == "tick" { 0.10 } else { 0.18 }
+    let b = bus(seconds)
+    if name == "pick" { pick(mut b,0.002,1.0,0.0,0.0) }
+    if name == "seat" { seat(mut b,0.002,1.0,0.0,0.0) }
+    if name == "wind" { ratchet(mut b,0.002,1.0,0.0,0.0) }
+    if name == "tick" { tick(mut b,0.002,1.0,1.0,0.0,0.0) }
+    if name == "finish" {
+        seat(mut b,0.002,0.5,0.0,0.15)
+        bell(mut b,0.06,74.0,0.16,0.0)
+        bell(mut b,0.15,81.0,0.13,0.0)
+        bell(mut b,0.26,86.0,0.10,0.0)
+        reverb(mut b,1.6,0.18)
+    }
+    // Release the last fifth so nothing ends on a step.
+    let frames = b.dry.len()/2
+    for i in 0..b.dry.len() {
+        let x = (i/2).to_f64()/frames.to_f64()
+        if x > 0.8 { b.dry[i] = b.dry[i]*sq(cos(std.f64.PI*0.5*(x-0.8)/0.2)) }
+    }
+    b
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let film_mode = args.len() == 0 || args[0] == "film"
+    let b = if film_mode { film() } else { effect(args[0]) }
+    let raw = Vec.filled<u8>(b.dry.len()*4,0u8)
+    for i in 0..b.dry.len() {
+        let sample = b.dry[i].to_f32()
+        std.bytes.store_u32_le(mut raw.items,i*4,sample.to_bits())
+    }
+    std.sys.Stdio.write_out(raw)?
+}

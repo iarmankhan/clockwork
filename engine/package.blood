@@ -1,0 +1,7 @@
+Package {
+    name: "calibre"
+    version: "0.1.0"
+    src: "."
+    caps: []
+    ffi: Ffi { symbols: ["cw_*"] }
+}

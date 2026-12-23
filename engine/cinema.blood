@@ -1,0 +1,36 @@
+namespace calibre
+
+// Camera tracks are in watch coordinates. Use the same pivots as the game.
+@export("cw_camera")
+pub fn camera(channel: i32, t: f64) -> f64 {
+    if t<2.1 {
+        return match channel {
+            0 => -1.05+t*0.7, 1 => 0.57-t*0.13, 2 => 3.45-0.34*t,
+            3 => -0.88, 4 => 0.28, 5 => -0.48+0.15*t, _ => 0.0,
+        }
+    }
+    if t<11.53 {
+        let i = ((t-2.1)/1.9).to_i32()
+        let phase = t-(2.1+i.to_f64()*1.9)
+        let zoom: f64 = match i { 0 => 1.94, 1 => 2.45, 2 => 2.6, 3 => 2.78, _ => 1.30 }
+        let side: f64 = if i%2==1 { 1.0 } else { -1.0 }
+        return match channel {
+            0 => axle_x(i)+(phase-0.9)*0.22, 1 => axle_y(i)-0.02,
+            2 => zoom-0.17*phase, 3 => -0.64+phase*0.11, 4 => side*0.28,
+            5 => side*0.17*phase, _ => 0.0,
+        }
+    }
+    if t<13.2 {
+        return match channel {
+            0 => 3.12, 2 => 3.38-(t-11.53)*0.48, 3 => -0.36, 4 => -0.66,
+            5 => 0.20, _ => 0.0,
+        }
+    }
+    let f = ease((t-13.2)/3.2)
+    match channel {
+        0 => -1.07*(1.0-f), 1 => -0.99*(1.0-f), 2 => 3.05-2.29*f,
+        3 => -0.55+0.37*f, 4 => 0.37*(1.0-f),
+        5 => 0.54*(1.0-f), 6 => 1.32*ease((t-15.35)/1.1),
+        _ => ease((t-16.2)/0.52),
+    }
+}

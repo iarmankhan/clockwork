@@ -1,0 +1,104 @@
+namespace calibre
+
+@export("cw_radius")
+pub fn radius(i: i32) -> f64 {
+    match i { 0 => 0.88, 1 => 0.56, 2 => 0.64, 3 => 0.48, _ => 0.0 }
+}
+
+@export("cw_x")
+pub fn axle_x(i: i32) -> f64 {
+    match i { 0 => -1.152, 2 => 0.96, 3 => 1.632, _ => 0.0 }
+}
+
+@export("cw_y")
+pub fn axle_y(i: i32) -> f64 {
+    match i { 0 => 0.864, 2 => -0.72, 3 => 0.176, _ => 0.0 }
+}
+
+@export("cw_teeth")
+pub fn teeth(i: i32) -> i32 { (radius(i)*50.0+0.5).to_i32() }
+
+// The hands fit last, on the same axis as the centre wheel.
+@export("cw_place")
+pub fn place(step: i32, piece: i32, x: f64, y: f64) -> i32 {
+    if step != piece || step < 0 || step >= 5 { return step }
+    let dx = x-axle_x(step)
+    let dy = y-axle_y(step)
+    if dx*dx+dy*dy <= 0.34 { step+1 } else { step }
+}
+
+@export("cw_wind")
+pub fn wind(step: i32, charge: f64, delta: f64) -> f64 {
+    if step != 5 || delta <= 0.0 { return charge }
+    let value = charge+delta/3.0
+    if value > 1.0 { 1.0 } else { value }
+}
+
+priv fn ease(t: f64) -> f64 {
+    if t <= 0.0 { return 0.0 }
+    if t >= 1.0 { return 1.0 }
+    t*t*(3.0-2.0*t)
+}
+
+@export("cw_seat")
+pub fn seat(t: f64) -> f64 { ease(t/0.55) }
+
+@export("cw_movie")
+pub fn shot(index: i32, t: f64) -> f64 {
+    if index == 5 { return ease((t-11.6)/1.6) }
+    ease((t-2.15-index.to_f64()*1.9)/1.05)
+}
+
+// At the line of centres a tooth peak must face a gap. Phase is measured
+// from the first tooth's centre, in radians at the wheel, not the shaft.
+priv fn mesh(a: f64, angle: f64, n: f64, m: f64) -> f64 {
+    angle+(n*(angle-a)-std.f64.PI)/m
+}
+
+@export("cw_angle")
+pub fn angle(i: i32, seconds: f64) -> f64 {
+    let pi = std.f64.PI
+    let turns = std.f64.floor(seconds*4.0)
+    let tick = (turns+ease((seconds*4.0-turns)*4.0))/4.0
+    let a = tick*0.18
+    let line = -0.6435011087932844
+    let b = mesh(a,line,44.0,28.0)
+    let c = mesh(b,line,28.0,32.0)
+    match i {
+        0 => a, 1 => b, 2 => c, 3 => mesh(c,line+pi*0.5,32.0,24.0),
+        4 => 1.36*std.f64.sin(seconds*4.0*pi),
+        5 => 0.96-seconds*pi/21600.0,
+        6 => -0.964-seconds*pi/1800.0,
+        _ => -3.48-tick*pi/30.0,
+    }
+}
+
+test "wrong part, wrong pivot and premature winding cannot advance assembly" {
+    assert place(0,1,-1.152,0.864) == 0
+    assert place(0,0,0.0,0.0) == 0
+    assert wind(4,0.0,3.0) == 0.0
+    let step = 0i32
+    for i in 0i32..5i32 { step = place(step,i,axle_x(i),axle_y(i)) }
+    assert wind(step,0.0,4.0) == 1.0
+}
+
+test "gear pitch circles touch and engaged wheels turn opposite ways" {
+    for i in 1i32..4i32 {
+        let x = axle_x(i)-axle_x(i-1)
+        let y = axle_y(i)-axle_y(i-1)
+        assert std.f64.abs(std.f64.sqrt(x*x+y*y)-radius(i)-radius(i-1)) < 0.00001
+        let travel = (angle(i,1.0)-angle(i,0.0))*radius(i)
+        let previous = (angle(i-1,1.0)-angle(i-1,0.0))*radius(i-1)
+        assert std.f64.abs(travel+previous) < 0.00001
+    }
+}
+
+// Five profile vertices per tooth, at constant module across all wheels.
+@export("cw_tooth")
+pub fn tooth(i: i32, vertex: i32, axis: i32) -> f64 {
+    let edge = vertex%5
+    let offset: f64 = match edge { 0 => -0.5, 1 => -0.26, 2 => -0.14, 3 => 0.14, _ => 0.26 }
+    let a = ((vertex/5).to_f64()+offset)*2.0*std.f64.PI/teeth(i).to_f64()
+    let r = radius(i)+(if edge == 2 || edge == 3 { 0.033 } else { -0.041 })
+    if axis == 0 { r*std.f64.cos(a) } else { r*std.f64.sin(a) }
+}
